@@ -1,0 +1,70 @@
+name: Job Radar — check job databases
+
+on:
+  schedule:
+    - cron: "17 * * * *"   # every hour at :17 (UTC)
+  workflow_dispatch:        # "Run workflow" button for an on-demand check
+  push:
+    paths:
+      - "job-tracker/**"
+      - ".github/workflows/job-tracker.yml"
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: job-radar
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install optional AI summarizer
+        run: pip install anthropic
+
+      - name: Run tests
+        working-directory: job-tracker
+        run: python -m unittest discover -s tests
+
+      - name: Fetch jobs, summarize, notify
+        working-directory: job-tracker
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          USAJOBS_API_KEY: ${{ secrets.USAJOBS_API_KEY }}
+          USAJOBS_EMAIL: ${{ secrets.USAJOBS_EMAIL }}
+          APP_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+        run: python -m tracker.main
+
+      - name: Save job history
+        run: |
+          git config user.name "job-radar-bot"
+          git config user.email "job-radar-bot@users.noreply.github.com"
+          git add job-tracker/app/data/jobs.json
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Job Radar: update jobs [skip ci]"
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME}" || true
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: job-tracker/app
+      - id: deploy
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,20 @@
+{
+  "_help": "The two job databases to watch. Change 'type' and its settings to point at your own boards. Supported types: remotive, remoteok, greenhouse, lever, ashby, usajobs, rss, json. See job-tracker/README.md for the settings each type needs.",
+  "keywords": ["marketing", "brand", "director", "vp", "chief", "growth", "sales"],
+  "exclude_keywords": ["intern", "internship"],
+  "max_age_days": 45,
+  "sources": [
+    {
+      "id": "db1",
+      "name": "Remotive",
+      "type": "remotive",
+      "category": "marketing"
+    },
+    {
+      "id": "db2",
+      "name": "RemoteOK",
+      "type": "remoteok",
+      "tag": "marketing"
+    }
+  ]
+}

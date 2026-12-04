@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Job Radar</title>
+<meta name="theme-color" content="#0f3d5e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Job Radar">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="title-row">
+    <h1>Job Radar</h1>
+    <button id="refresh" class="icon-btn" aria-label="Refresh">⟳</button>
+  </div>
+  <p id="updated" class="muted">Loading…</p>
+  <input id="search" type="search" placeholder="Search title, company, location" autocomplete="off">
+  <nav class="tabs" role="tablist">
+    <button data-view="new" class="tab active">New <span id="count-new" class="pill"></span></button>
+    <button data-view="all" class="tab">All <span id="count-all" class="pill"></span></button>
+    <button data-view="saved" class="tab">Saved <span id="count-saved" class="pill"></span></button>
+    <button data-view="applied" class="tab">Applied <span id="count-applied" class="pill"></span></button>
+  </nav>
+  <div id="source-chips" class="chips"></div>
+</header>
+
+<main id="list" aria-live="polite"></main>
+
+<footer class="foot">
+  <div id="source-status"></div>
+  <button id="enable-notify" class="link-btn" hidden>Turn on in-app alerts</button>
+  <button id="mark-all-seen" class="link-btn">Mark all as seen</button>
+  <p class="muted small">Phone push alerts come from the ntfy app — see README.</p>
+</footer>
+
+<template id="card-tpl">
+  <article class="card">
+    <div class="card-head">
+      <span class="badge-new">NEW</span>
+      <span class="source"></span>
+      <span class="age muted"></span>
+    </div>
+    <h2 class="job-title"></h2>
+    <p class="meta"><span class="company"></span><span class="sep"> · </span><span class="location"></span></p>
+    <p class="salary"></p>
+    <div class="summary"></div>
+    <div class="actions">
+      <a class="btn primary open" target="_blank" rel="noopener">Open ↗</a>
+      <button class="btn save">☆ Save</button>
+      <button class="btn applied">Applied</button>
+      <button class="btn ghost hide" aria-label="Hide">✕</button>
+    </div>
+  </article>
+</template>
+
+<script src="app.js"></script>
+</body>
+</html>
