@@ -1,213 +1,346 @@
 "use strict";
 
 const DATA_URL = "data/jobs.json";
-const STORE_KEY = "jobradar.v1";
-const REFRESH_MS = 15 * 60 * 1000;
+const STORE_KEY = "jobradar.v2";
+const REFRESH_MS = 10 * 60 * 1000;
+const DEFAULT_AREAS = ["Sales", "Marketing", "Business Development", "Operations", "Guest Services", "Facilities", "Commercial", "Residential"];
+const FIELD_MAP = [
+  ["Title", "Position Title"], ["Company", "Company"], ["Score", "Fit Score"], ["New when", "Row added to Notion"],
+  ["Role", "Focus Area / Trade Type"], ["Pay", "Published Salary / Published Pay"],
+  ["Why it fits", "Key Resonance Factors / Fit Assessment"], ["Link", "Job Posting URL"],
+];
 
-const store = loadStore();
-let data = { jobs: [], sources: [] };
-let view = "new";
-let sourceFilter = "all";
-let query = "";
+// ---------------------------------------------------------------- state
+const store = load();
+let data = { jobs: [], sources: [], alerts: {} };
+let tab = "new";
+let dbFilter = null;
+let selKey = null;
+let step = 1;
+let bannerTimer = null;
 
-function loadStore() {
-  try {
-    const s = JSON.parse(localStorage.getItem(STORE_KEY)) || {};
-    return { seen: s.seen || {}, saved: s.saved || {}, applied: s.applied || {}, hidden: s.hidden || {}, initialized: !!s.initialized };
-  } catch { return { seen: {}, saved: {}, applied: {}, hidden: {}, initialized: false }; }
+function load() {
+  const empty = { read: {}, saved: {}, prefs: null, onboarded: false, seeded: false };
+  try { return { ...empty, ...JSON.parse(localStorage.getItem(STORE_KEY)) }; } catch { return empty; }
 }
 function persist() { localStorage.setItem(STORE_KEY, JSON.stringify(store)); }
-
-const $ = (sel) => document.querySelector(sel);
-
-function timeAgo(iso) {
-  if (!iso) return "";
-  const s = (Date.now() - new Date(iso).getTime()) / 1000;
-  if (isNaN(s)) return "";
-  if (s < 3600) return `${Math.max(1, Math.round(s / 60))}m ago`;
-  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
-  return `${Math.round(s / 86400)}d ago`;
+function prefs() {
+  if (!store.prefs) {
+    const a = data.alerts || {};
+    store.prefs = { dbs: {}, keywords: a.keywords || ["Director", "Electrician", "Partnerships"],
+                    areas: a.areas || ["Sales", "Business Development", "Facilities"], minFit: a.min_fit ?? 75 };
+  }
+  return store.prefs;
 }
 
-function isUnseen(j) { return j.status === "open" && !store.seen[j.key]; }
+// ---------------------------------------------------------------- helpers
+const $ = (s) => document.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const shortCo = (s) => (s || "").replace(/\s*\(.*\)\s*$/, "");
+const place = (s) => (s || "").split(/ — |;/)[0].replace(/\s*\(.*?\)/g, "").trim();
+const prio = (p) => (p ? p.split(" — ")[0] + " priority" : "");
+function payShort(p) {
+  if (!p) return "Pay not published";
+  const m = p.replace(/\\/g, "").match(/\$[\d,.]+/g) || [];
+  if (!m.length) return p;
+  if (/hour|\/hr/i.test(p)) return m.join("–") + "/hr";
+  return m.map((n) => "$" + Math.round(parseFloat(n.replace(/[$,]/g, "")) / 1000) + "k").join("–") + "/yr";
+}
+function ago(iso) {
+  const t = new Date(iso).getTime();
+  if (!iso || isNaN(t)) return "";
+  const m = Math.max(0, (Date.now() - t) / 60000);
+  return m < 1 ? "now" : m < 60 ? Math.floor(m) + "m" : m < 1440 ? Math.floor(m / 60) + "h" : Math.floor(m / 1440) + "d";
+}
+const source = (id) => (data.sources || []).find((s) => s.id === id) || { id, name: id, short: id, labels: {} };
+const label = (j, k, fallback) => source(j.source).labels?.[k] || fallback;
+const isUnread = (j) => !store.read[j.key];
+const isSaved = (j) => !!store.saved[j.key];
+function isMatch(j) {
+  const p = prefs();
+  const title = (j.title || "").toLowerCase();
+  if ((j.areas || []).some((a) => p.areas.includes(a))) return true;
+  if (p.keywords.some((w) => title.includes(w.toLowerCase()))) return true;
+  return j.fit != null && j.fit >= p.minFit;
+}
+const dbOn = (id) => store.prefs?.dbs?.[id] !== false;
+const live = () => data.jobs.filter((j) => j.status === "open" && dbOn(j.source));
 
-async function load(manual = false) {
-  const btn = $("#refresh");
-  btn.classList.add("spin");
+// ---------------------------------------------------------------- data
+async function refresh(manual) {
+  const sync = $("#sync");
+  sync.classList.add("spin");
   try {
     const res = await fetch(`${DATA_URL}?t=${Date.now()}`, { cache: "no-store" });
     if (!res.ok) throw new Error(res.status);
     const fresh = await res.json();
-    const before = new Set(data.jobs.filter(isUnseen).map((j) => j.key));
+    const known = new Set(data.jobs.map((j) => j.key));
+    const hadData = data.jobs.length > 0;
     data = fresh;
-    firstRunSeed();
-    const unseenNow = data.jobs.filter(isUnseen);
-    const brandNew = unseenNow.filter((j) => !before.has(j.key));
-    if (!manual && brandNew.length && document.visibilityState !== "visible") {
-      localNotify(brandNew);
-    }
-  } catch (e) {
-    $("#updated").textContent = navigator.onLine ? "Couldn't load jobs — showing saved copy." : "Offline — showing saved copy.";
+    seedReadState();
+    const arrived = data.jobs.filter((j) => j.status === "open" && !known.has(j.key) && isUnread(j));
+    if (hadData && arrived.length) announce(arrived);
+  } catch {
+    sync.textContent = navigator.onLine ? "Sync failed" : "Offline";
   } finally {
-    btn.classList.remove("spin");
+    sync.classList.remove("spin");
     render();
+    if (!store.onboarded && data.sources.length) openSettings(1);
   }
 }
 
-// First time this phone opens the app: treat everything older than 3 days as already seen,
-// so the "New" tab isn't flooded with the whole backlog.
-function firstRunSeed() {
-  if (store.initialized) return;
-  const cutoff = Date.now() - 3 * 86400 * 1000;
-  for (const j of data.jobs) {
-    if (!j.is_new && new Date(j.first_seen).getTime() < cutoff) store.seen[j.key] = 1;
-  }
-  store.initialized = true;
+// First time on this phone: rows older than 2 days count as already read.
+function seedReadState() {
+  if (store.seeded || !data.jobs.length) return;
+  const cutoff = Date.now() - 2 * 86400000;
+  for (const j of data.jobs) if (new Date(j.first_seen || j.posted).getTime() < cutoff && !j.is_new) store.read[j.key] = 1;
+  store.seeded = true;
   persist();
 }
 
-function filtered() {
-  const q = query.trim().toLowerCase();
-  return data.jobs.filter((j) => {
-    if (sourceFilter !== "all" && j.source !== sourceFilter) return false;
-    if (view === "saved" && !store.saved[j.key]) return false;
-    if (view === "applied" && !store.applied[j.key]) return false;
-    if (view === "new" && !isUnseen(j)) return false;
-    if ((view === "new" || view === "all") && store.hidden[j.key]) return false;
-    if (view === "all" && j.status !== "open") return false;
-    if (q && !`${j.title} ${j.company} ${j.location} ${j.summary || ""}`.toLowerCase().includes(q)) return false;
-    return true;
-  });
+function announce(jobs) {
+  jobs.forEach((j) => (j._fresh = true));
+  const top = [...jobs].sort((a, b) => (b.fit ?? 0) - (a.fit ?? 0))[0];
+  const b = $("#banner");
+  b.querySelector(".banner-head").textContent = jobs.length > 1 ? `${jobs.length} new rows` : `New in ${top.source_name}`;
+  b.querySelector(".banner-title").textContent = top.title;
+  b.querySelector(".banner-sub").textContent = `${shortCo(top.company)} · Fit ${top.fit ?? "—"}`;
+  b.onclick = () => { b.classList.remove("show"); openDetail(top.key); };
+  b.classList.add("show");
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => b.classList.remove("show"), 4200);
+  setTimeout(() => { jobs.forEach((j) => delete j._fresh); renderGrid(); }, 2600);
+  if (document.visibilityState !== "visible" && "Notification" in window && Notification.permission === "granted") {
+    navigator.serviceWorker?.getRegistration().then((reg) => {
+      const opts = { body: `${top.title}\n${shortCo(top.company)} · Fit ${top.fit ?? "—"}`, icon: "icons/icon-192.png", tag: "jobradar", data: { url: top.url || "./" } };
+      reg ? reg.showNotification(jobs.length > 1 ? `${jobs.length} new jobs` : `New in ${top.source_name}`, opts) : null;
+    });
+  }
 }
 
+// ---------------------------------------------------------------- render: feed
 function render() {
-  const updated = data.updated ? `Updated ${timeAgo(data.updated)} · ${new Date(data.updated).toLocaleString()}` : "No data yet — the tracker hasn't run.";
-  $("#updated").textContent = updated;
+  const jobs = live();
+  const unread = jobs.filter(isUnread);
+  const saved = data.jobs.filter((j) => isSaved(j) && dbOn(j.source));
+  $("#count-new").textContent = `${unread.length} unread`;
+  $("#count-saved").textContent = String(saved.length);
+  $("#tab-title").textContent = tab === "saved" ? "Saved" : "New jobs";
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === tab));
+  $("#sync").textContent = data.updated ? (ago(data.updated) === "now" ? "Synced just now" : `Synced ${ago(data.updated)} ago`) : "Not synced yet";
+  if ("setAppBadge" in navigator) (unread.length ? navigator.setAppBadge(unread.length) : navigator.clearAppBadge()).catch(() => {});
 
-  const open = data.jobs.filter((j) => j.status === "open" && !store.hidden[j.key]);
-  setCount("#count-new", open.filter(isUnseen).length);
-  setCount("#count-all", open.length);
-  setCount("#count-saved", data.jobs.filter((j) => store.saved[j.key]).length);
-  setCount("#count-applied", data.jobs.filter((j) => store.applied[j.key]).length);
-  if ("setAppBadge" in navigator) {
-    const n = open.filter(isUnseen).length;
-    (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
-  }
+  // database cells
+  const cells = $("#db-cells");
+  cells.replaceChildren(...(data.sources || []).filter((s) => dbOn(s.id)).map((s) => {
+    const n = unread.filter((j) => j.source === s.id);
+    const sv = saved.filter((j) => j.source === s.id);
+    const c = el("button", "db-cell" + (dbFilter === s.id ? " on" : "") + (s.ok ? "" : " failed"));
+    c.append(el("span", "eyebrow", s.short || s.name),
+             el("span", "big", String(tab === "saved" ? sv.length : n.length)),
+             el("span", "cap", !s.ok ? "last sync failed" : tab === "saved" ? "saved" : `new · ${n.filter(isMatch).length} match`));
+    c.onclick = () => { dbFilter = dbFilter === s.id ? null : s.id; render(); };
+    return c;
+  }));
+  cells.style.gridTemplateColumns = `repeat(${Math.max(1, cells.children.length)}, minmax(0, 1fr))`;
+  renderGrid();
+}
 
-  renderChips();
-  renderStatus();
+function visibleJobs() {
+  let list = tab === "saved" ? data.jobs.filter((j) => isSaved(j) && dbOn(j.source)) : live();
+  if (dbFilter) list = list.filter((j) => j.source === dbFilter);
+  // unread first, matches first within, then newest
+  return list.sort((a, b) =>
+    (isUnread(b) - isUnread(a)) || (isMatch(b) - isMatch(a)) || String(b.posted || b.first_seen).localeCompare(String(a.posted || a.first_seen)));
+}
 
-  const list = $("#list");
-  list.replaceChildren();
-  const jobs = filtered();
-  if (!jobs.length) {
-    const msg = { new: "You're all caught up. New postings will show up here.", saved: "Tap ☆ Save on a job to keep it here.",
-                  applied: "Mark jobs as Applied to track them here.", all: "No jobs match." }[view];
-    list.innerHTML = `<p class="empty">${msg}</p>`;
+function renderGrid() {
+  const grid = $("#grid");
+  const list = visibleJobs();
+  if (!list.length) {
+    const e = el("div", "empty");
+    e.append(el("b", null, tab === "saved" ? "Nothing saved here" : data.updated ? "No rows yet" : "Waiting for the first sync"),
+             el("span", null, tab === "saved" ? "Tap the bookmark on any job to keep it here." : "New rows appear here when they're added in Notion."));
+    grid.replaceChildren(e);
     return;
   }
   const tpl = $("#card-tpl");
-  for (const j of jobs) list.appendChild(card(tpl, j));
+  grid.replaceChildren(...list.map((j) => card(tpl, j)));
 }
-
-function setCount(sel, n) { $(sel).textContent = n ? String(n) : ""; }
 
 function card(tpl, j) {
-  const el = tpl.content.firstElementChild.cloneNode(true);
-  el.classList.toggle("unseen", isUnseen(j));
-  el.classList.toggle("closed", j.status !== "open");
-  el.querySelector(".source").textContent = j.source_name;
-  el.querySelector(".age").textContent = j.posted ? `posted ${timeAgo(j.posted)}` : `found ${timeAgo(j.first_seen)}`;
-  el.querySelector(".job-title").textContent = j.title;
-  el.querySelector(".company").textContent = j.company || "—";
-  el.querySelector(".location").textContent = j.location || "—";
-  el.querySelector(".salary").textContent = j.salary || "";
-  const sum = el.querySelector(".summary");
-  sum.textContent = j.summary || "";
-  sum.classList.add("collapsed");
-  sum.addEventListener("click", () => sum.classList.toggle("collapsed"));
-
-  const open = el.querySelector(".open");
-  if (j.url) open.href = j.url; else open.remove();
-  open?.addEventListener("click", () => { store.seen[j.key] = 1; persist(); setTimeout(render, 300); });
-
-  const save = el.querySelector(".save");
-  const syncSave = () => { save.textContent = store.saved[j.key] ? "★ Saved" : "☆ Save"; save.classList.toggle("on", !!store.saved[j.key]); };
-  syncSave();
-  save.addEventListener("click", () => { toggle("saved", j.key); store.seen[j.key] = 1; persist(); render(); });
-
-  const applied = el.querySelector(".applied");
-  applied.classList.toggle("on", !!store.applied[j.key]);
-  applied.textContent = store.applied[j.key] ? "✓ Applied" : "Applied";
-  applied.addEventListener("click", () => { toggle("applied", j.key); store.seen[j.key] = 1; persist(); render(); });
-
-  el.querySelector(".hide").addEventListener("click", () => { store.hidden[j.key] = 1; store.seen[j.key] = 1; persist(); render(); });
-  return el;
+  const c = tpl.content.firstElementChild.cloneNode(true);
+  c.classList.toggle("unread", isUnread(j));
+  c.classList.toggle("fresh", !!j._fresh);
+  c.querySelector(".kicker-text").textContent = (j.areas || []).join(" · ");
+  c.querySelector(".c-title").textContent = j.title;
+  c.querySelector(".c-company").textContent = shortCo(j.company);
+  c.querySelector(".c-place").textContent = place(j.location) + (j.miles != null ? ` · ${j.miles} mi` : "");
+  const pay = c.querySelector(".c-pay");
+  pay.textContent = payShort(j.salary);
+  pay.classList.toggle("none", !j.salary);
+  c.querySelector(".c-meta").textContent = [prio(j.priority), j.level, j.stage].filter(Boolean).join(" · ");
+  const fit = c.querySelector(".c-fit");
+  fit.textContent = j.fit ?? "—";
+  fit.classList.toggle("nofit", j.fit == null);
+  fit.classList.toggle("hot", (j.fit ?? 0) >= 75);
+  c.querySelector(".c-time").textContent = ago(j.posted || j.first_seen);
+  const bar = c.querySelector(".fitbar");
+  bar.querySelector("i").style.width = (j.fit ?? 0) + "%";
+  bar.classList.toggle("hot", (j.fit ?? 0) >= 75);
+  const save = c.querySelector(".c-save");
+  save.classList.toggle("on", isSaved(j));
+  save.onclick = (e) => { e.stopPropagation(); toggleSave(j); };
+  c.onclick = () => openDetail(j.key);
+  c.onkeydown = (e) => { if (e.key === "Enter") openDetail(j.key); };
+  return c;
 }
 
-function toggle(bucket, key) {
-  if (store[bucket][key]) delete store[bucket][key]; else store[bucket][key] = new Date().toISOString();
+function toggleSave(j) {
+  if (store.saved[j.key]) delete store.saved[j.key]; else store.saved[j.key] = new Date().toISOString();
+  persist();
+  render();
+  if (selKey === j.key) fillDetail();
 }
 
-function renderChips() {
-  const wrap = $("#source-chips");
-  const opts = [{ id: "all", name: "Both databases" }, ...(data.sources || [])];
-  wrap.replaceChildren(...opts.map((s) => {
-    const b = document.createElement("button");
-    b.className = "chip" + (sourceFilter === s.id ? " active" : "");
-    b.textContent = s.name;
-    b.onclick = () => { sourceFilter = s.id; render(); };
+// ---------------------------------------------------------------- detail
+function openDetail(key) {
+  selKey = key;
+  store.read[key] = 1;
+  persist();
+  fillDetail();
+  $("#detail").classList.add("open");
+  $("#detail").setAttribute("aria-hidden", "false");
+  history.pushState({ v: "detail" }, "");
+  render();
+}
+function closeDetail(fromPop) {
+  $("#detail").classList.remove("open");
+  $("#detail").setAttribute("aria-hidden", "true");
+  if (!fromPop && history.state?.v === "detail") history.back();
+}
+
+function fillDetail() {
+  const j = data.jobs.find((x) => x.key === selKey);
+  if (!j) return;
+  $("#back-label").textContent = tab === "saved" ? "Saved" : "New jobs";
+  $("#d-db").textContent = j.source_name;
+  $("#d-kicker").textContent = (j.areas || []).join(" · ");
+  $("#d-title").textContent = j.title;
+  $("#d-company").textContent = j.company;
+  const fit = $("#d-fit");
+  fit.textContent = j.fit ?? "—";
+  fit.classList.toggle("hot", (j.fit ?? 0) >= 75);
+  $("#d-priority").textContent = j.priority || "—";
+  $("#d-stage").textContent = [j.stage && `Stage · ${j.stage}`, j.app_status && j.app_status !== "Not Applied" && j.app_status].filter(Boolean).join(" · ");
+  const rows = [
+    ["Company", j.company],
+    [label(j, "areas", "Focus Area"), (j.areas || []).join(", ")],
+    ["Level", j.level], ["Job Type", j.job_type],
+    [label(j, "location", "Location"), j.location],
+    ["Miles from Fairless Hills", j.miles != null ? `${j.miles} mi` : ""],
+    [label(j, "salary", "Published Salary"), j.salary ? j.salary.replace(/\\/g, "") : "Not published"],
+    ["Date Logged", j.logged || (j.posted || "").slice(0, 10)],
+  ].filter(([, v]) => v);
+  $("#d-props").replaceChildren(...rows.flatMap(([k, v]) => [el("dt", null, k), el("dd", null, v)]));
+  $("#d-why-label").textContent = label(j, "why", "Why it fits");
+  $("#d-why").textContent = j.summary || "—";
+  $("#d-concerns-wrap").hidden = !j.concerns;
+  $("#d-concerns-label").textContent = label(j, "concerns", "Concerns");
+  $("#d-concerns").textContent = j.concerns || "";
+  const url = $("#d-url");
+  url.hidden = !j.url;
+  if (j.url) url.href = j.url;
+  const notion = $("#d-notion");
+  if (j.notion_url) { notion.href = j.notion_url; notion.removeAttribute("aria-disabled"); }
+  else { notion.removeAttribute("href"); notion.setAttribute("aria-disabled", "true"); }
+  const save = $("#d-save");
+  save.classList.toggle("on", isSaved(j));
+  save.querySelector("span").textContent = isSaved(j) ? "Saved" : "Save";
+  save.onclick = () => toggleSave(j);
+  $("#detail .detail-body").scrollTop = 0;
+}
+
+// ---------------------------------------------------------------- settings / onboarding
+function openSettings(n) {
+  step = n || 1;
+  renderSettings();
+  $("#settings").classList.add("open");
+  $("#settings").setAttribute("aria-hidden", "false");
+}
+function closeSettings() {
+  store.onboarded = true;
+  persist();
+  $("#settings").classList.remove("open");
+  $("#settings").setAttribute("aria-hidden", "true");
+  render();
+}
+
+function renderSettings() {
+  const p = prefs();
+  $("#step-label").textContent = `Step ${step} / 3`;
+  document.querySelectorAll("#progress i").forEach((i, n) => i.classList.toggle("on", n < step));
+  document.querySelectorAll(".step").forEach((s) => s.classList.toggle("on", +s.dataset.step === step));
+  $("#step-back").style.visibility = step > 1 ? "visible" : "hidden";
+  $("#step-next span").textContent = step < 3 ? "Continue" : store.onboarded ? "Done" : "Start";
+
+  // step 1: databases
+  $("#db-toggles").replaceChildren(...(data.sources || []).map((s) => {
+    const b = el("button", "db-toggle" + (dbOn(s.id) ? " on" : ""));
+    const txt = el("div");
+    txt.append(el("b", null, s.notion_db || s.name), el("span", null, `${s.count ?? 0} open rows · shown as “${s.short || s.name}”`));
+    b.append(el("i", "box"), txt);
+    b.onclick = () => { p.dbs[s.id] = !dbOn(s.id); persist(); renderSettings(); };
     return b;
   }));
-}
+  $("#field-map").replaceChildren(...FIELD_MAP.flatMap(([a, b]) => [el("dt", null, a), el("dd", null, b)]));
 
-function renderStatus() {
-  const wrap = $("#source-status");
-  wrap.replaceChildren(...(data.sources || []).map((s) => {
-    const row = document.createElement("div");
-    row.className = "status-row";
-    const left = document.createElement("span");
-    left.textContent = s.name;
-    const right = document.createElement("span");
-    if (s.ok) right.textContent = `${s.count} matching · checked ${timeAgo(s.checked)}`;
-    else { right.textContent = "last check failed"; right.className = "bad"; right.title = s.error || ""; }
-    row.append(left, right);
-    return row;
+  // step 2: match rules
+  $("#kw-list").replaceChildren(...p.keywords.map((w) => {
+    const k = el("button", "kw");
+    k.append(el("span", null, w), el("span", null, "✕"));
+    k.onclick = () => { p.keywords = p.keywords.filter((x) => x !== w); persist(); renderSettings(); };
+    return k;
+  }));
+  const seen = new Set(DEFAULT_AREAS);
+  data.jobs.forEach((j) => (j.areas || []).forEach((a) => seen.add(a)));
+  $("#area-grid").replaceChildren(...[...seen].map((a) => {
+    const b = el("button", "area" + (p.areas.includes(a) ? " on" : ""), a);
+    b.onclick = () => { p.areas = p.areas.includes(a) ? p.areas.filter((x) => x !== a) : [...p.areas, a]; persist(); renderSettings(); };
+    return b;
+  }));
+  const l = live();
+  $("#match-preview").textContent = `${l.filter(isMatch).length} of the ${l.length} open rows match.`;
+
+  // step 3: alerts + sync status
+  const nb = $("#enable-notify");
+  nb.hidden = !("Notification" in window) || Notification.permission === "granted";
+  $("#source-status").replaceChildren(...(data.sources || []).map((s) => {
+    const r = el("div", "status-row");
+    const right = el("span", s.ok ? null : "bad", s.ok ? `${s.count} rows · ${ago(s.checked)} ago` : "failed");
+    if (!s.ok) right.title = s.error || "";
+    r.append(el("span", null, s.name), right);
+    return r;
   }));
 }
 
-async function localNotify(jobs) {
-  if (!("Notification" in window) || Notification.permission !== "granted") return;
-  const reg = await navigator.serviceWorker?.getRegistration();
-  const title = jobs.length === 1 ? `New job: ${jobs[0].title}` : `${jobs.length} new jobs`;
-  const body = jobs.slice(0, 4).map((j) => `${j.title} — ${j.company}`).join("\n");
-  const opts = { body, icon: "icons/icon-192.png", tag: "jobradar", data: { url: jobs.length === 1 ? jobs[0].url : "./" } };
-  if (reg) reg.showNotification(title, opts); else new Notification(title, opts);
-}
-
-function setupNotifyButton() {
-  const b = $("#enable-notify");
-  if (!("Notification" in window) || Notification.permission !== "default") return;
-  b.hidden = false;
-  b.onclick = async () => { await Notification.requestPermission(); b.hidden = true; };
-}
-
-// ---- wire up
-document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => {
-  document.querySelectorAll(".tab").forEach((x) => x.classList.remove("active"));
-  t.classList.add("active");
-  view = t.dataset.view;
-  render();
-}));
-$("#search").addEventListener("input", (e) => { query = e.target.value; render(); });
-$("#refresh").addEventListener("click", () => load(true));
-$("#mark-all-seen").addEventListener("click", () => {
-  data.jobs.forEach((j) => { store.seen[j.key] = 1; });
-  persist(); render();
+// ---------------------------------------------------------------- wire up
+document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => { tab = t.dataset.tab; render(); $("#grid").scrollTop = 0; }));
+$("#sync").addEventListener("click", () => refresh(true));
+$("#open-settings").addEventListener("click", () => openSettings(1));
+$("#close-detail").addEventListener("click", () => closeDetail(false));
+$("#close-settings").addEventListener("click", closeSettings);
+$("#step-back").addEventListener("click", () => { step = Math.max(1, step - 1); renderSettings(); });
+$("#step-next").addEventListener("click", () => { if (step < 3) { step++; renderSettings(); } else closeSettings(); });
+$("#kw-input").addEventListener("keydown", (e) => {
+  const v = e.target.value.trim();
+  if (e.key === "Enter" && v) { const p = prefs(); if (!p.keywords.includes(v)) p.keywords.push(v); e.target.value = ""; persist(); renderSettings(); }
 });
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") load(true); });
-setInterval(() => load(false), REFRESH_MS);
+$("#enable-notify").addEventListener("click", async () => { await Notification.requestPermission(); renderSettings(); });
+window.addEventListener("popstate", () => { if ($("#detail").classList.contains("open")) closeDetail(true); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(false); });
+setInterval(() => refresh(false), REFRESH_MS);
+setInterval(() => { if (document.visibilityState === "visible") render(); }, 60000);
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
-setupNotifyButton();
-load(true);
+refresh(true);

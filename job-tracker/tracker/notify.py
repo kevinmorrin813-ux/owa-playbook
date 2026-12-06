@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import urllib.request
 
 MAX_INDIVIDUAL = int(os.environ.get("JOB_TRACKER_MAX_PUSHES", "5"))
@@ -23,29 +24,52 @@ def _publish(server: str, payload: dict, token: str | None) -> None:
         resp.read()
 
 
+def pay_short(pay: str) -> str:
+    """'$140,000 - $165,000 a year' -> '$140k–$165k/yr'; '$27 - $30 an hour' -> '$27–$30/hr'."""
+    if not pay:
+        return "Pay not published"
+    nums = re.findall(r"\$[\d,.]+", pay)
+    if not nums:
+        return pay
+    if re.search(r"hour|/hr", pay, re.I):
+        return "–".join(nums) + "/hr"
+    try:
+        return "–".join(f"${round(float(n.strip('$').replace(',', '')) / 1000)}k" for n in nums) + "/yr"
+    except ValueError:
+        return pay
+
+
+def short_company(name: str) -> str:
+    return re.sub(r"\s*\(.*\)\s*$", "", name or "")
+
+
 def build_messages(new_jobs: list[dict], topic: str, app_url: str | None) -> list[dict]:
     msgs = []
     for job in new_jobs[:MAX_INDIVIDUAL]:
-        first_line = (job.get("summary") or "").split("\n")[0].lstrip("• ").strip()
-        body = f"{job.get('company') or 'Unknown company'} · {job.get('location') or 'Location n/a'}"
-        if job.get("salary"):
-            body += f" · {job['salary']}"
-        if first_line:
-            body += f"\n{first_line}"
-        actions = [{"action": "view", "label": "Open posting", "url": job["url"]}] if job.get("url") else []
+        fit = job.get("fit")
+        sub = " · ".join([short_company(job.get("company")) or "Unknown company",
+                          f"Fit {fit if fit is not None else '—'}", pay_short(job.get("salary"))])
+        why = (job.get("summary") or "").split("\n")[0].lstrip("• ").strip()
+        body = f"{job.get('title')}\n{sub}" + (f"\n{why[:240]}" if why else "")
+        actions = []
+        if job.get("url"):
+            actions.append({"action": "view", "label": "Job posting", "url": job["url"]})
+        if job.get("notion_url"):
+            actions.append({"action": "view", "label": "Open in Notion", "url": job["notion_url"]})
         if app_url:
-            actions.append({"action": "view", "label": "Open app", "url": app_url})
+            actions.append({"action": "view", "label": "Job Radar", "url": app_url})
         msgs.append({
             "topic": topic,
-            "title": f"New job ({job.get('source_name')}): {job.get('title')}"[:200],
+            "title": f"New in {job.get('source_name')}"[:200],
             "message": body[:1000],
-            "click": job.get("url") or app_url or "",
+            "click": job.get("url") or job.get("notion_url") or app_url or "",
             "tags": ["briefcase"],
+            "priority": 4 if (isinstance(fit, (int, float)) and fit >= 75) else 3,
             "actions": actions[:3],
         })
     rest = new_jobs[MAX_INDIVIDUAL:]
     if rest:
-        lines = [f"• {j.get('title')} — {j.get('company')}" for j in rest[:15]]
+        lines = [f"• {j.get('title')} — {short_company(j.get('company'))}" for j in rest[:15]]
         if len(rest) > 15:
             lines.append(f"…and {len(rest) - 15} more")
         msgs.append({

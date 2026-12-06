@@ -1,20 +1,81 @@
 {
-  "_help": "The two job databases to watch. Change 'type' and its settings to point at your own boards. Supported types: remotive, remoteok, greenhouse, lever, ashby, usajobs, rss, json. See job-tracker/README.md for the settings each type needs.",
-  "keywords": ["marketing", "brand", "director", "vp", "chief", "growth", "sales"],
-  "exclude_keywords": ["intern", "internship"],
-  "max_age_days": 45,
+  "_help": "The two job databases Job Radar watches: your Notion trackers. 'fields' maps each app field to the Notion column it comes from. See README.md.",
+  "keywords": [],
+  "exclude_keywords": [],
+  "alerts": {
+    "_help": "Every new row is pushed to your phone. Set only_matching to true to push only rows that match these rules (a Focus Area/Trade Type in 'areas', a word from 'keywords' in the title, or a Fit Score at or above min_fit).",
+    "only_matching": false,
+    "areas": ["Sales", "Business Development", "Facilities"],
+    "keywords": ["Director", "Electrician", "Partnerships"],
+    "min_fit": 75
+  },
   "sources": [
     {
-      "id": "db1",
-      "name": "Remotive",
-      "type": "remotive",
-      "category": "marketing"
+      "id": "exec",
+      "name": "Career Opportunities",
+      "short": "Executive",
+      "type": "notion",
+      "database_id": "2ca4df5afe5d80eb8f17f96e5a80c85e",
+      "data_source_id": "2ca4df5a-fe5d-80ee-96ec-000b19e6f108",
+      "notion_db": "Executive Job Search Tracker",
+      "skip_if": { "stage": ["Closed"] },
+      "fields": {
+        "title": "Position Title",
+        "company": "Company",
+        "location": "Location / Work Model",
+        "salary": "Published Salary",
+        "url": "Job Posting URL",
+        "logged": "Date Logged",
+        "areas": "Focus Area",
+        "level": "Level",
+        "priority": "Priority",
+        "stage": "Stage",
+        "app_status": "Application Status",
+        "fit": "Fit Score",
+        "why": "Key Resonance Factors",
+        "concerns": "Concerns/Drawbacks",
+        "job_type": "Job Type"
+      },
+      "labels": {
+        "areas": "Focus Area",
+        "location": "Location / Work Model",
+        "salary": "Published Salary",
+        "why": "Key Resonance Factors",
+        "concerns": "Concerns / Drawbacks"
+      }
     },
     {
-      "id": "db2",
-      "name": "RemoteOK",
-      "type": "remoteok",
-      "tag": "marketing"
+      "id": "elec",
+      "name": "Electrician Tracker",
+      "short": "Electrician",
+      "type": "notion",
+      "database_id": "0532c58ae57c45d19b74e319d5551139",
+      "data_source_id": "ae8e99c7-32ea-441a-b3f6-a5aa059b7d77",
+      "notion_db": "Local Electrician Job Search Tracker",
+      "skip_if": { "stage": ["Closed"] },
+      "fields": {
+        "title": "Position Title",
+        "company": "Company",
+        "location": "Location / Service Territory",
+        "salary": "Published Pay",
+        "url": "Job Posting URL",
+        "logged": "Date Logged",
+        "areas": "Trade Type",
+        "priority": "Priority",
+        "stage": "Stage",
+        "app_status": "Application Status",
+        "fit": "Fit Score",
+        "why": "Fit Assessment",
+        "concerns": "Meaningful Gaps",
+        "miles": "Miles from Fairless Hills"
+      },
+      "labels": {
+        "areas": "Trade Type",
+        "location": "Location / Service Territory",
+        "salary": "Published Pay",
+        "why": "Fit Assessment",
+        "concerns": "Meaningful Gaps"
+      }
     }
   ]
 }

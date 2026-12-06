@@ -12,6 +12,7 @@ import html
 import json
 import os
 import re
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -314,6 +315,124 @@ def parse_json(data, cfg: dict) -> list[dict]:
     return out
 
 
+# --------------------------------------------------------------------------- Notion
+
+NOTION_API = "https://api.notion.com/v1"
+
+
+def notion_prop(prop: dict | None):
+    """Plain value of any Notion property (text, number, select, multi-select, status, url, date...)."""
+    if not prop:
+        return None
+    t = prop.get("type")
+    v = prop.get(t)
+    if t in ("title", "rich_text"):
+        return "".join(x.get("plain_text", "") for x in v or []).strip()
+    if t in ("select", "status"):
+        return (v or {}).get("name")
+    if t == "multi_select":
+        return [x.get("name") for x in v or [] if x.get("name")]
+    if t == "date":
+        return (v or {}).get("start")
+    if t == "formula":
+        return (v or {}).get((v or {}).get("type"))
+    if t == "unique_id":
+        return f"{(v or {}).get('prefix') or ''}{(v or {}).get('number')}"
+    if t == "people":
+        return [x.get("name", "") for x in v or []]
+    if t == "relation":
+        return [x.get("id") for x in v or []]
+    return v  # number, url, checkbox, email, phone_number, created_time, ...
+
+
+def _notion_post(path: str, body: dict, version: str) -> dict:
+    token = os.environ.get("NOTION_TOKEN")
+    if not token:
+        raise RuntimeError("NOTION_TOKEN must be set for notion sources")
+    req = urllib.request.Request(
+        NOTION_API + path, data=json.dumps(body).encode(), method="POST",
+        headers={"Authorization": f"Bearer {token}", "Notion-Version": version,
+                 "Content-Type": "application/json", "User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _notion_query_all(cfg: dict) -> list[dict]:
+    """Newest rows first. Uses the data-source endpoint, falling back to the older database endpoint."""
+    body = {"page_size": 100, "sorts": [{"timestamp": "created_time", "direction": "descending"}]}
+    max_pages = int(cfg.get("max_pages", 3))
+    attempts = []
+    if cfg.get("data_source_id"):
+        attempts.append((f"/data_sources/{cfg['data_source_id']}/query", "2025-09-03"))
+    if cfg.get("database_id"):
+        attempts.append((f"/databases/{cfg['database_id']}/query", "2022-06-28"))
+    last_err = None
+    for path, version in attempts:
+        rows, cursor = [], None
+        try:
+            for _ in range(max_pages):
+                data = _notion_post(path, {**body, **({"start_cursor": cursor} if cursor else {})}, version)
+                rows.extend(data.get("results", []))
+                if not data.get("has_more"):
+                    break
+                cursor = data.get("next_cursor")
+            return rows
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", "replace")[:300]
+            last_err = RuntimeError(f"Notion {e.code} on {path}: {detail}")
+    raise last_err or RuntimeError("notion source needs data_source_id or database_id")
+
+
+NOTION_FIELDS = ("title", "company", "location", "salary", "url", "logged", "areas", "level",
+                 "priority", "stage", "fit", "why", "concerns", "miles", "job_type", "app_status")
+
+
+def fetch_notion(cfg: dict) -> list[dict]:
+    return parse_notion(_notion_query_all(cfg), cfg)
+
+
+def parse_notion(rows: list[dict], cfg: dict) -> list[dict]:
+    fields = cfg.get("fields", {})
+    skip = {k: set(v) for k, v in (cfg.get("skip_if") or {}).items()}
+    out = []
+    for row in rows:
+        if row.get("archived") or row.get("in_trash"):
+            continue
+        props = row.get("properties", {})
+        f = {k: notion_prop(props.get(fields[k])) if k in fields else None for k in NOTION_FIELDS}
+        if any(f.get(k) in vals for k, vals in skip.items()):
+            continue
+        areas = f["areas"] if isinstance(f["areas"], list) else ([f["areas"]] if f["areas"] else [])
+        why = f["why"] or ""
+        concerns = f["concerns"] or ""
+        fit = f["fit"]
+        out.append({
+            "id": row["id"].replace("-", ""),
+            "title": f["title"] or "",
+            "company": f["company"] or "",
+            "location": f["location"] or "",
+            "url": f["url"] or row.get("url", ""),
+            "notion_url": row.get("url", ""),
+            "posted": to_iso(row.get("created_time")),
+            "logged": f["logged"] or "",
+            "salary": f["salary"] or "",
+            "description": "\n".join(x for x in (why, concerns) if x),
+            "summary": why,
+            "summary_source": "notion" if why else None,
+            "tags": areas,
+            "areas": areas,
+            "level": f["level"] or "",
+            "priority": f["priority"] or "",
+            "stage": f["stage"] or "",
+            "app_status": f["app_status"] or "",
+            "fit": round(fit) if isinstance(fit, (int, float)) else None,
+            "miles": f["miles"],
+            "job_type": f["job_type"] or "",
+            "concerns": concerns,
+        })
+    return out
+
+
 ADAPTERS = {
     "remotive": fetch_remotive,
     "remoteok": fetch_remoteok,
@@ -323,6 +442,7 @@ ADAPTERS = {
     "usajobs": fetch_usajobs,
     "rss": fetch_rss,
     "json": fetch_json,
+    "notion": fetch_notion,
 }
 
 

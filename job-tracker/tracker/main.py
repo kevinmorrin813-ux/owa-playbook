@@ -54,6 +54,21 @@ def matches_filters(job: dict, cfg: dict, source_cfg: dict) -> bool:
     return True
 
 
+def is_match(job: dict, rules: dict) -> bool:
+    """Design rule: a chosen Focus Area/Trade Type, a keyword in the title, or a high Fit Score."""
+    areas = set(rules.get("areas") or [])
+    words = rules.get("keywords") or []
+    min_fit = rules.get("min_fit")
+    if not areas and not words and min_fit is None:
+        return True
+    if areas & set(job.get("areas") or job.get("tags") or []):
+        return True
+    if words and _word_match(words, (job.get("title") or "").lower()):
+        return True
+    fit = job.get("fit")
+    return isinstance(fit, (int, float)) and min_fit is not None and fit >= min_fit
+
+
 def load_json(path: Path, default):
     if path.exists():
         return json.loads(path.read_text(encoding="utf-8"))
@@ -78,7 +93,9 @@ def merge(existing: list[dict], fetched_by_source: dict[str, list[dict]], failed
             old = by_key.get(key)
             if old:
                 # refresh mutable fields, keep tracking metadata
-                keep = {k: old[k] for k in ("first_seen", "summary", "summary_source") if k in old}
+                # keep first_seen; keep an old summary only if the source didn't supply one
+                keep_keys = ("first_seen",) if job.get("summary") else ("first_seen", "summary", "summary_source")
+                keep = {k: old[k] for k in keep_keys if k in old}
                 old.update(job, **keep)
                 old["last_seen"] = ts
                 old["status"] = "open"
@@ -124,7 +141,8 @@ def run(dry_run: bool = False) -> int:
         except Exception as e:
             print(f"  ! {name} failed: {e}")
             failed.add(sid)
-            source_status.append({"id": sid, "name": name, "ok": False, "error": str(e)[:300], "checked": ts})
+            source_status.append({"id": sid, "name": name, "short": src.get("short", name), "ok": False,
+                                  "error": str(e)[:300], "checked": ts, "labels": src.get("labels", {})})
             continue
         kept = []
         for job in raw:
@@ -135,9 +153,9 @@ def run(dry_run: bool = False) -> int:
                 kept.append(job)
         print(f"  {len(raw)} postings, {len(kept)} match your filters")
         fetched[sid] = kept
-        source_status.append({"id": sid, "name": name, "ok": True, "count": len(kept),
-                              "total": len(raw), "checked": ts,
-                              "home": src.get("home", "")})
+        source_status.append({"id": sid, "name": name, "short": src.get("short", name), "ok": True,
+                              "count": len(kept), "total": len(raw), "checked": ts,
+                              "notion_db": src.get("notion_db", ""), "labels": src.get("labels", {})})
 
     all_jobs, new_jobs, seeded = merge(previous.get("jobs", []), fetched, failed, ts)
 
@@ -152,17 +170,27 @@ def run(dry_run: bool = False) -> int:
         return 0
 
     new_keys = {j["key"] for j in new_jobs}
+    rules = cfg.get("alerts", {})
     for j in all_jobs:
         j["is_new"] = j["key"] in new_keys
+        j["match"] = is_match(j, rules)
+    # keep last run's failed-source info so the app can still show those jobs
+    if failed:
+        prev_status = {s["id"]: s for s in previous.get("sources", [])}
+        for st in source_status:
+            if not st["ok"] and st["id"] in prev_status:
+                st["count"] = prev_status[st["id"]].get("count")
     out = {
         "updated": ts,
         "new_count": len(new_jobs),
         "sources": source_status,
+        "alerts": {k: v for k, v in rules.items() if not k.startswith("_")},
         "jobs": all_jobs,
     }
     DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
     DATA_PATH.write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-    sent = notify(new_jobs)
+    to_push = [j for j in new_jobs if j["match"]] if rules.get("only_matching") else new_jobs
+    sent = notify(to_push)
     print(f"Saved {len(all_jobs)} jobs to {DATA_PATH}; sent {sent} notification(s)")
     # fail the run only if every source failed
     return 2 if failed and not fetched else 0

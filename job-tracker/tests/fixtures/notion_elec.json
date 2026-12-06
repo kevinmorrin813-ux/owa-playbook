@@ -1,0 +1,107 @@
+{
+ "object": "list",
+ "has_more": false,
+ "next_cursor": null,
+ "results": [
+  {
+   "object": "page",
+   "id": "4294df5a-fe5d-8124-a63a-e8eab955ba20",
+   "created_time": "2026-12-01T09:00:00.000Z",
+   "archived": false,
+   "in_trash": false,
+   "url": "https://www.notion.so/4294df5afe5d8124a63ae8eab955ba20",
+   "properties": {
+    "Position Title": {
+     "type": "title",
+     "title": [
+      {
+       "plain_text": "Industrial Controls Electrician"
+      }
+     ]
+    },
+    "Company": {
+     "type": "rich_text",
+     "rich_text": [
+      {
+       "plain_text": "Wayne Automation Corporation"
+      }
+     ]
+    },
+    "Location / Service Territory": {
+     "type": "rich_text",
+     "rich_text": [
+      {
+       "plain_text": "Norristown, PA (Montgomery County) — in-house shop"
+      }
+     ]
+    },
+    "Published Pay": {
+     "type": "rich_text",
+     "rich_text": [
+      {
+       "plain_text": "$27 - $30 an hour"
+      }
+     ]
+    },
+    "Job Posting URL": {
+     "type": "url",
+     "url": "https://to.indeed.com/aanysykrzbgs"
+    },
+    "Date Logged": {
+     "type": "date",
+     "date": {
+      "start": "2026-12-01"
+     }
+    },
+    "Trade Type": {
+     "type": "select",
+     "select": {
+      "name": "Commercial"
+     }
+    },
+    "Priority": {
+     "type": "select",
+     "select": {
+      "name": "B — Worth Pursuing"
+     }
+    },
+    "Stage": {
+     "type": "status",
+     "status": {
+      "name": "Ready to Apply"
+     }
+    },
+    "Application Status": {
+     "type": "status",
+     "status": {
+      "name": "Not Applied"
+     }
+    },
+    "Fit Score": {
+     "type": "number",
+     "number": null
+    },
+    "Miles from Fairless Hills": {
+     "type": "number",
+     "number": 26.7
+    },
+    "Fit Assessment": {
+     "type": "rich_text",
+     "rich_text": [
+      {
+       "plain_text": "Electrical-heavy, unlicensed-friendly in-plant role in PA outside Philadelphia."
+      }
+     ]
+    },
+    "Meaningful Gaps": {
+     "type": "rich_text",
+     "rich_text": [
+      {
+       "plain_text": "Posting requires 2+ years of control-panel building."
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

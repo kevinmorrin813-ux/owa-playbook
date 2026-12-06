@@ -162,3 +162,132 @@ class EndToEndTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NotionTests(unittest.TestCase):
+    CFG = json.loads((ROOT / "sources.json").read_text())
+
+    def src(self, sid):
+        return next(s for s in self.CFG["sources"] if s["id"] == sid)
+
+    def test_parse_exec_rows(self):
+        jobs = sources.parse_notion(json.loads(fx("notion_exec.json"))["results"], self.src("exec"))
+        self.assertEqual([j["title"] for j in jobs],
+                         ["Vice President, Theme Park Marketing, COTALAND", "Head of Experiential"])  # Closed skipped
+        j = jobs[0]
+        self.assertEqual(j["id"], "42c4df5afe5d817d8fd0d0ce6e0b1a39")
+        self.assertEqual(j["fit"], 72)
+        self.assertEqual(j["areas"], ["Marketing"])
+        self.assertEqual(j["priority"], "B — Worth Pursuing")
+        self.assertEqual(j["url"], "https://to.indeed.com/aawl8zkfmykm")
+        self.assertTrue(j["notion_url"].startswith("https://www.notion.so/42c4df5a"))
+        self.assertIn("COTALAND", j["summary"])
+        self.assertEqual(j["summary_source"], "notion")
+        self.assertEqual(j["app_status"], "Not Applied")
+        self.assertEqual(jobs[1]["salary"], "$140,000 - $165,000 a year")
+
+    def test_parse_elec_rows(self):
+        j = sources.parse_notion(json.loads(fx("notion_elec.json"))["results"], self.src("elec"))[0]
+        self.assertEqual(j["areas"], ["Commercial"])
+        self.assertEqual(j["miles"], 26.7)
+        self.assertIsNone(j["fit"])
+        self.assertIn("control-panel", j["concerns"])
+
+    def test_notion_query_paginates_and_falls_back(self):
+        calls = []
+
+        def fake_post(path, body, version):
+            calls.append((path, version, body.get("start_cursor")))
+            if path.startswith("/data_sources"):
+                raise sources.urllib.error.HTTPError(path, 400, "bad", {}, None)
+            if not body.get("start_cursor"):
+                return {"results": [{"id": "a"}], "has_more": True, "next_cursor": "c1"}
+            return {"results": [{"id": "b"}], "has_more": False}
+
+        with mock.patch.object(sources, "_notion_post", side_effect=fake_post), \
+             mock.patch.object(sources.urllib.error.HTTPError, "read", return_value=b"{}", create=True):
+            rows = sources._notion_query_all({"data_source_id": "ds", "database_id": "db"})
+        self.assertEqual([r["id"] for r in rows], ["a", "b"])
+        self.assertEqual(calls[0][1], "2025-09-03")
+        self.assertEqual(calls[1], ("/databases/db/query", "2022-06-28", None))
+        self.assertEqual(calls[2][2], "c1")
+
+    def test_notion_without_token_fails_clearly(self):
+        with mock.patch.dict(os.environ, {"NOTION_TOKEN": ""}):
+            with self.assertRaisesRegex(RuntimeError, "NOTION_TOKEN"):
+                sources._notion_post("/x", {}, "2025-09-03")
+
+
+class NotionEndToEndTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.data_path = Path(self.tmp.name) / "jobs.json"
+        self.rows = {"exec": json.loads(fx("notion_exec.json"))["results"],
+                     "elec": json.loads(fx("notion_elec.json"))["results"]}
+        self.sent = []
+        cfg = json.loads((ROOT / "sources.json").read_text())
+        by_id = {s["id"]: s for s in cfg["sources"]}
+        for p in [
+            mock.patch.object(tmain, "DATA_PATH", self.data_path),
+            mock.patch.object(tmain, "CONFIG_PATH", ROOT / "sources.json"),
+            mock.patch.object(tmain, "fetch_source",
+                              side_effect=lambda c: sources.parse_notion(self.rows[c["id"]], by_id[c["id"]])),
+            mock.patch.object(tmain, "notify", side_effect=lambda jobs: self.sent.append(jobs) or len(jobs)),
+            mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": ""}),
+        ]:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_new_notion_row_alerts_and_edits_refresh(self):
+        tmain.run()
+        out = json.loads(self.data_path.read_text())
+        self.assertEqual(len(out["jobs"]), 3)
+        self.assertEqual(self.sent, [[]])  # baseline
+        self.assertEqual({s["short"] for s in out["sources"]}, {"Executive", "Electrician"})
+        self.assertEqual(out["sources"][0]["labels"]["why"], "Key Resonance Factors")
+
+        new_row = json.loads(json.dumps(self.rows["exec"][1]))
+        new_row["id"] = "42c4df5a-fe5d-81fe-bb52-e3da7de07f2a"
+        new_row["properties"]["Position Title"]["title"][0]["plain_text"] = "Director, Strategic Partnerships"
+        new_row["properties"]["Fit Score"]["number"] = 82
+        self.rows["exec"].insert(0, new_row)
+        # edit the fit notes of an existing row in Notion
+        self.rows["elec"][0]["properties"]["Fit Assessment"]["rich_text"][0]["plain_text"] = "Updated assessment."
+        tmain.run()
+        out = json.loads(self.data_path.read_text())
+        self.assertEqual([j["title"] for j in self.sent[-1]], ["Director, Strategic Partnerships"])
+        by_title = {j["title"]: j for j in out["jobs"]}
+        self.assertTrue(by_title["Director, Strategic Partnerships"]["match"])   # keyword + fit >= 75
+        self.assertFalse(by_title["Vice President, Theme Park Marketing, COTALAND"]["match"])
+        self.assertEqual(by_title["Industrial Controls Electrician"]["summary"], "Updated assessment.")
+        self.assertTrue(by_title["Industrial Controls Electrician"]["match"])   # "Electrician" keyword
+
+    def test_only_matching_alerts(self):
+        tmain.run()
+        cfg = json.loads((ROOT / "sources.json").read_text())
+        cfg["alerts"]["only_matching"] = True
+        cfg_path = Path(self.tmp.name) / "cfg.json"
+        cfg_path.write_text(json.dumps(cfg))
+        row = json.loads(json.dumps(self.rows["exec"][0]))
+        row["id"] = "42c4df5a-fe5d-8000-0000-00000000beef"  # Marketing VP, fit 72 -> not a match
+        self.rows["exec"].insert(0, row)
+        with mock.patch.object(tmain, "CONFIG_PATH", cfg_path):
+            tmain.run()
+        self.assertEqual(self.sent[-1], [])
+
+
+class PayFormatTests(unittest.TestCase):
+    def test_pay_short(self):
+        self.assertEqual(notify.pay_short("$140,000 - $165,000 a year"), "$140k–$165k/yr")
+        self.assertEqual(notify.pay_short("$27 - $30 an hour"), "$27–$30/hr")
+        self.assertEqual(notify.pay_short(""), "Pay not published")
+
+    def test_message_shape(self):
+        job = {"title": "Head of Experiential", "company": "Gallery Media Group (VaynerX)", "fit": 72,
+               "salary": "$140,000 - $165,000 a year", "source_name": "Career Opportunities",
+               "url": "https://to.indeed.com/x", "notion_url": "https://www.notion.so/abc", "summary": "Owns the P&L."}
+        m = notify.build_messages([job], "t", None)[0]
+        self.assertEqual(m["title"], "New in Career Opportunities")
+        self.assertIn("Gallery Media Group · Fit 72 · $140k–$165k/yr", m["message"])
+        self.assertEqual([a["label"] for a in m["actions"]], ["Job posting", "Open in Notion"])

@@ -1,0 +1,272 @@
+{
+ "object": "list",
+ "has_more": false,
+ "next_cursor": null,
+ "results": [
+  {
+   "object": "page",
+   "id": "42c4df5a-fe5d-817d-8fd0-d0ce6e0b1a39",
+   "created_time": "2026-12-04T11:40:00.000Z",
+   "archived": false,
+   "in_trash": false,
+   "url": "https://www.notion.so/42c4df5afe5d817d8fd0d0ce6e0b1a39",
+   "properties": {
+    "Position Title": {
+     "type": "title",
+     "title": [
+      {
+       "plain_text": "Vice President, Theme Park Marketing, COTALAND"
+      }
+     ]
+    },
+    "Company": {
+     "type": "rich_text",
+     "rich_text": [
+      {
+       "plain_text": "Circuit of The Americas (COTA)"
+      }
+     ]
+    },
+    "Location / Work Model": {
+     "type": "rich_text",
+     "rich_text": [
+      {
+       "plain_text": "Del Valle, TX (Austin area) — on site"
+      }
+     ]
+    },
+    "Published Salary": {
+     "type": "rich_text",
+     "rich_text": []
+    },
+    "Job Posting URL": {
+     "type": "url",
+     "url": "https://to.indeed.com/aawl8zkfmykm"
+    },
+    "Date Logged": {
+     "type": "date",
+     "date": {
+      "start": "2026-12-04"
+     }
+    },
+    "Focus Area": {
+     "type": "multi_select",
+     "multi_select": [
+      {
+       "name": "Marketing"
+      }
+     ]
+    },
+    "Level": {
+     "type": "select",
+     "select": {
+      "name": "VP"
+     }
+    },
+    "Priority": {
+     "type": "select",
+     "select": {
+      "name": "B — Worth Pursuing"
+     }
+    },
+    "Stage": {
+     "type": "status",
+     "status": {
+      "name": "Sourced"
+     }
+    },
+    "Application Status": {
+     "type": "status",
+     "status": {
+      "name": "Not Applied"
+     }
+    },
+    "Fit Score": {
+     "type": "number",
+     "number": 72
+    },
+    "Key Resonance Factors": {
+     "type": "rich_text",
+     "rich_text": [
+      {
+       "plain_text": "Drives attendance and revenue for COTALAND, an amusement park inside a 365-day events venue."
+      }
+     ]
+    },
+    "Concerns/Drawbacks": {
+     "type": "rich_text",
+     "rich_text": [
+      {
+       "plain_text": "Pay not published. Asks for 10+ years executive marketing."
+      }
+     ]
+    },
+    "Job Type": {
+     "type": "select",
+     "select": null
+    }
+   }
+  },
+  {
+   "object": "page",
+   "id": "42c4df5a-fe5d-8118-ae09-f2f104d0e7f8",
+   "created_time": "2026-12-04T11:30:00.000Z",
+   "archived": false,
+   "in_trash": false,
+   "url": "https://www.notion.so/42c4df5afe5d8118ae09f2f104d0e7f8",
+   "properties": {
+    "Position Title": {
+     "type": "title",
+     "title": [
+      {
+       "plain_text": "Head of Experiential"
+      }
+     ]
+    },
+    "Company": {
+     "type": "rich_text",
+     "rich_text": [
+      {
+       "plain_text": "Gallery Media Group (VaynerX)"
+      }
+     ]
+    },
+    "Location / Work Model": {
+     "type": "rich_text",
+     "rich_text": [
+      {
+       "plain_text": "New York, NY — hybrid"
+      }
+     ]
+    },
+    "Published Salary": {
+     "type": "rich_text",
+     "rich_text": [
+      {
+       "plain_text": "$140,000 - $165,000 a year"
+      }
+     ]
+    },
+    "Job Posting URL": {
+     "type": "url",
+     "url": "https://to.indeed.com/aa8dncxlrshp"
+    },
+    "Date Logged": {
+     "type": "date",
+     "date": {
+      "start": "2026-12-04"
+     }
+    },
+    "Focus Area": {
+     "type": "multi_select",
+     "multi_select": [
+      {
+       "name": "Marketing"
+      },
+      {
+       "name": "Business Development"
+      }
+     ]
+    },
+    "Level": {
+     "type": "select",
+     "select": {
+      "name": "Director"
+     }
+    },
+    "Priority": {
+     "type": "select",
+     "select": {
+      "name": "B — Worth Pursuing"
+     }
+    },
+    "Stage": {
+     "type": "status",
+     "status": {
+      "name": "Sourced"
+     }
+    },
+    "Application Status": {
+     "type": "status",
+     "status": {
+      "name": "Not Applied"
+     }
+    },
+    "Fit Score": {
+     "type": "number",
+     "number": 72
+    },
+    "Key Resonance Factors": {
+     "type": "rich_text",
+     "rich_text": [
+      {
+       "plain_text": "Owns the experiential P&L and turns live events into sponsorship revenue."
+      }
+     ]
+    },
+    "Concerns/Drawbacks": {
+     "type": "rich_text",
+     "rich_text": []
+    },
+    "Job Type": {
+     "type": "select",
+     "select": {
+      "name": "Full-time"
+     }
+    }
+   }
+  },
+  {
+   "object": "page",
+   "id": "41e4df5a-fe5d-8000-0000-000000000001",
+   "created_time": "2026-11-20T10:00:00.000Z",
+   "archived": false,
+   "in_trash": false,
+   "url": "https://www.notion.so/41e4df5afe5d80000000000000000001",
+   "properties": {
+    "Position Title": {
+     "type": "title",
+     "title": [
+      {
+       "plain_text": "Old Closed Role"
+      }
+     ]
+    },
+    "Company": {
+     "type": "rich_text",
+     "rich_text": [
+      {
+       "plain_text": "Gone Inc"
+      }
+     ]
+    },
+    "Stage": {
+     "type": "status",
+     "status": {
+      "name": "Closed"
+     }
+    },
+    "Fit Score": {
+     "type": "number",
+     "number": 50
+    },
+    "Focus Area": {
+     "type": "multi_select",
+     "multi_select": [
+      {
+       "name": "Sales"
+      }
+     ]
+    },
+    "Key Resonance Factors": {
+     "type": "rich_text",
+     "rich_text": [
+      {
+       "plain_text": "x"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}
