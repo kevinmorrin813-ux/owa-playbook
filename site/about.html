@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>About · Your Name</title>
+  <meta name="description" content="Personal site of Your Name.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="index.html">Your Name</a>
+      <nav aria-label="Main">
+        <ul>
+          <li><a href="index.html">Home</a></li>
+          <li><a href="about.html" aria-current="page">About</a></li>
+          <li><a href="contact.html">Contact</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="wrap">
+      <h1>About</h1>
+      <p class="lede">A few paragraphs about who you are, what you care about, and the kind of work you like to do.</p>
+      <p>Start with a sentence or two on your background: where you've worked, what you studied, or the path that brought you here. Keep it conversational, as if you were introducing yourself to someone over coffee.</p>
+      <p>Then describe what you do best and the problems you enjoy solving. Specific examples are more memorable than lists of adjectives.</p>
+
+      <h2>Experience</h2>
+      <ul class="list">
+        <li><span class="meta">2023 – now</span><span><strong>Role title</strong>, Organization<br>One line on what you do there.</span></li>
+        <li><span class="meta">2019 – 2023</span><span><strong>Role title</strong>, Organization<br>One line on what you did there.</span></li>
+        <li><span class="meta">2015 – 2019</span><span><strong>Degree or program</strong>, Institution</span></li>
+      </ul>
+
+      <h2>Outside of work</h2>
+      <p>A line or two about hobbies, interests, or causes you care about. It helps people connect with you as a person.</p>
+
+      <div class="actions">
+        <a class="button" href="contact.html">Say hello</a>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <span>&copy; <span data-year>2026</span> Your Name</span>
+      <ul>
+        <li><a href="https://github.com/">GitHub</a></li>
+        <li><a href="https://www.linkedin.com/">LinkedIn</a></li>
+      </ul>
+    </div>
+  </footer>
+  <script>document.querySelector('[data-year]').textContent = new Date().getFullYear();</script>
+</body>
+</html>

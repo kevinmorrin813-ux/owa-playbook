@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your Name</title>
+  <meta name="description" content="Personal site of Your Name.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="index.html">Your Name</a>
+      <nav aria-label="Main">
+        <ul>
+          <li><a href="index.html" aria-current="page">Home</a></li>
+          <li><a href="about.html">About</a></li>
+          <li><a href="contact.html">Contact</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="wrap">
+      <p class="eyebrow">Hello, I'm</p>
+      <h1>Your Name</h1>
+      <p class="lede">I help organizations turn complex plans into clear, practical steps. This is where I share what I'm working on and how to reach me.</p>
+      <div class="actions">
+        <a class="button" href="contact.html">Get in touch</a>
+        <a href="about.html">More about me &rarr;</a>
+      </div>
+
+      <h2>Currently</h2>
+      <ul class="list">
+        <li><span class="meta">Working on</span><span>A short description of your current role or main project.</span></li>
+        <li><span class="meta">Reading</span><span>A book or topic you're exploring right now.</span></li>
+        <li><span class="meta">Based in</span><span>Your city, open to remote work.</span></li>
+      </ul>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <span>&copy; <span data-year>2026</span> Your Name</span>
+      <ul>
+        <li><a href="https://github.com/">GitHub</a></li>
+        <li><a href="https://www.linkedin.com/">LinkedIn</a></li>
+      </ul>
+    </div>
+  </footer>
+  <script>document.querySelector('[data-year]').textContent = new Date().getFullYear();</script>
+</body>
+</html>
