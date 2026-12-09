@@ -2,7 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f4d33">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Habits">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <title>Habit Tracker</title>
 <meta name="claude:search" content="A simple daily habit tracker. Add habits, tick each one off day by day in a weekly grid, and watch streaks and a twelve-week history fill in. Looks like a green bullet-journal habit chart with round check cells. Also called a habit chart, streak tracker or daily checklist.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -19,7 +27,10 @@
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-.band{padding-block:clamp(24px,4vw,48px);padding-inline:max(5vw,16px)}
+.band{padding-block:clamp(24px,4vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+header.band{padding-top:calc(clamp(24px,4vw,48px) + env(safe-area-inset-top,0px))}
+.lower{padding-bottom:calc(clamp(24px,4vw,48px) + env(safe-area-inset-bottom,0px))}
+html{background:var(--band)}
 .wrap{max-width:1000px;margin:0 auto}
 header{background:var(--band);color:var(--bandink)}
 header .wrap{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:16px 32px}
@@ -82,9 +93,15 @@ form input{flex:1;font:inherit;font-size:16px;min-height:44px;padding:0 14px;bor
 .stats b{font:700 32px/1 Outfit,system-ui,sans-serif;display:block}
 .stats b.nm{font-size:22px;line-height:1.15}
 .stats span{font-size:14px;color:var(--soft)}
-.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 8px 8px 18px;border-radius:26px;display:flex;align-items:center;gap:12px;box-shadow:0 6px 20px rgba(0,0,0,.2)}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 8px 8px 18px;border-radius:26px;display:flex;align-items:center;gap:12px;box-shadow:0 6px 20px rgba(0,0,0,.2)}
 .toast button{background:none;border:0;color:var(--bg);font-weight:700;min-height:40px;padding:0 12px;text-decoration:underline}
 .toast[hidden]{display:none}
+.backup{margin-top:28px;border-top:1px solid var(--rule);padding-top:16px}
+.backup summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.backup p{color:var(--soft);font-size:14px;margin:4px 0 10px}
+.backup textarea{width:100%;min-height:96px;font:13px/1.4 ui-monospace,Menlo,monospace;padding:10px;border-radius:12px;border:1px solid var(--rule);background:var(--bg);color:inherit;font-size:16px}
+.backup .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.backup .msg{font-size:14px;color:var(--soft)}
 .sync{font-size:13px;opacity:.8;margin:4px 0 0}
 @media(max-width:600px){
 .grid{grid-template-columns:repeat(7,minmax(0,1fr)) auto}
@@ -137,6 +154,12 @@ form input{flex:1;font:inherit;font-size:16px;min-height:44px;padding:0 14px;bor
     <div class="hist" id="hist"></div>
     <div class="key">Less <span class="sq" style="opacity:1"></span><span class="sq" style="background:color-mix(in srgb,var(--done) 35%,var(--empty))"></span><span class="sq" style="background:color-mix(in srgb,var(--done) 70%,var(--empty))"></span><span class="sq" style="background:var(--done)"></span> More</div>
     <div class="stats" id="stats"></div>
+    <details class="backup">
+      <summary>Back up or move your habits</summary>
+      <p>Your habits are saved on this device. Copy a backup now and then and keep it in Notes. To restore, paste a backup below and tap Restore.</p>
+      <textarea id="bk" aria-label="Backup text" placeholder="Paste a backup here to restore it"></textarea>
+      <div class="acts"><button class="btn" id="bkCopy" type="button">Copy backup</button><button class="btn" id="bkLoad" type="button">Restore</button><span class="msg" id="bkMsg" role="status"></span></div>
+    </details>
   </div>
 </section>
 
@@ -252,9 +275,27 @@ $('thisWk').addEventListener('click',()=>{week=monday(today());render()});
 $('undo').addEventListener('click',()=>{if(lastDeleted){habits.push(lastDeleted);persist(lastDeleted);lastDeleted=null;render()}$('toast').hidden=true});
 function toast(m){$('toastMsg').textContent=m;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{$('toast').hidden=true},6000)}
 
+$('bkCopy').addEventListener('click',async()=>{
+  const txt=JSON.stringify({app:'habit-tracker',v:1,habits:isSample?[]:habits});$('bk').value=txt;
+  try{await navigator.clipboard.writeText(txt);$('bkMsg').textContent='Copied. Paste it into Notes to keep it safe.'}
+  catch(e){$('bk').select();$('bkMsg').textContent='Select the text above and copy it.'}
+});
+$('bkLoad').addEventListener('click',()=>{
+  try{const d=JSON.parse($('bk').value);const list=Array.isArray(d)?d:d.habits;if(!Array.isArray(list))throw 0;
+    const clean=list.filter(h=>h&&typeof h.name==='string').map((h,i)=>({id:typeof h.id==='string'&&!h.id.startsWith('sample')?h.id:uid(),name:h.name.slice(0,60),order:Number(h.order)||i,done:Object.fromEntries(Object.entries(h.done||{}).filter(([k,v])=>/^\d{4}-\d\d-\d\d$/.test(k)&&v===true))}));
+    if(store&&!isSample)habits.forEach(h=>{if(!clean.some(c=>c.id===h.id))store.doc(h.id).delete().catch(()=>{})});
+    habits=clean;isSample=false;local.save();habits.forEach(h=>persist(h));render();
+    $('bkMsg').textContent='Restored '+clean.length+(clean.length===1?' habit.':' habits.');
+  }catch(e){$('bkMsg').textContent='That doesn\'t look like a backup. Paste the whole text.'}
+});
+
 /* re-render at midnight so "today" stays right on a page left open */
 setInterval(()=>{if(key(today())!==$('grid').dataset.day){$('grid').dataset.day=key(today());render()}},60000);
 $('grid').dataset.day=key(today());
+
+/* home-screen app: work offline and ask iOS to keep the saved data */
+try{if('serviceWorker' in navigator&&window.isSecureContext&&!window.claude)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{})}catch(e){}
 
 /* start: show this browser's copy (or examples) at once, then connect */
 const saved=local.load();
@@ -266,7 +307,7 @@ render();
   try{
     const db=window.claude?.use?await window.claude.use('db'):null;
     const user=db&&window.claude?.use?await window.claude.use('user'):null;
-    if(!db||!user){clearTimeout(timer);setSync('Saved in this browser only.');return}
+    if(!db||!user){clearTimeout(timer);setSync(window.claude?'Saved in this browser only.':'Saved on this device. Works offline.');return}
     const id=await user.id();
     const col=db.collection('data/users/'+id);
     let first=true;

@@ -1,0 +1,15 @@
+{
+  "name": "Habit Tracker",
+  "short_name": "Habits",
+  "description": "Check off your habits every day and keep your streaks going.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f4d33",
+  "theme_color": "#0f4d33",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}
