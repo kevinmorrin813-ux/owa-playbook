@@ -1,1 +1,51 @@
-{"updated": null, "new_count": 0, "sources": [], "jobs": []}
+{
+ "updated": "2026-12-11T11:26:44+00:00",
+ "new_count": 0,
+ "sources": [
+  {
+   "id": "exec",
+   "name": "Career Opportunities",
+   "short": "Executive",
+   "ok": false,
+   "error": "NOTION_TOKEN must be set for notion sources",
+   "checked": "2026-12-11T11:26:44+00:00",
+   "labels": {
+    "areas": "Focus Area",
+    "location": "Location / Work Model",
+    "salary": "Published Salary",
+    "why": "Key Resonance Factors",
+    "concerns": "Concerns / Drawbacks"
+   }
+  },
+  {
+   "id": "elec",
+   "name": "Electrician Tracker",
+   "short": "Electrician",
+   "ok": false,
+   "error": "NOTION_TOKEN must be set for notion sources",
+   "checked": "2026-12-11T11:26:44+00:00",
+   "labels": {
+    "areas": "Trade Type",
+    "location": "Location / Service Territory",
+    "salary": "Published Pay",
+    "why": "Fit Assessment",
+    "concerns": "Meaningful Gaps"
+   }
+  }
+ ],
+ "alerts": {
+  "only_matching": false,
+  "areas": [
+   "Sales",
+   "Business Development",
+   "Facilities"
+  ],
+  "keywords": [
+   "Director",
+   "Electrician",
+   "Partnerships"
+  ],
+  "min_fit": 75
+ },
+ "jobs": []
+}
