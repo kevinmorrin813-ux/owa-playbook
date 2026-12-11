@@ -39,6 +39,8 @@ jobs:
         run: python -m unittest discover -s tests
 
       - name: Fetch jobs, summarize, notify
+        id: fetch
+        continue-on-error: true   # still publish the app if Notion can't be reached
         working-directory: job-tracker
         env:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
@@ -69,3 +71,9 @@ jobs:
           path: job-tracker/app
       - id: deploy
         uses: actions/deploy-pages@v4
+
+      - name: Report a failed Notion fetch
+        if: steps.fetch.outcome == 'failure'
+        run: |
+          echo "::error::Could not read Notion. Check the NOTION_TOKEN secret and that Job Radar is connected to both trackers."
+          exit 1
