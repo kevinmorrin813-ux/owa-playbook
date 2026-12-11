@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <title>Habit Tracker</title>
-<meta name="claude:search" content="A simple daily habit tracker. Add habits, tick each one off day by day in a weekly grid, and watch streaks and a twelve-week history fill in. Looks like a green bullet-journal habit chart with round check cells. Also called a habit chart, streak tracker or daily checklist.">
+<meta name="claude:search" content="A simple daily habit tracker. Add habits, tick each one off day by day in a weekly grid, and watch streaks and a twelve-week history fill in. Looks like a green bullet-journal habit chart with round check cells, and can be installed as a Mac app. Also called a habit chart, streak tracker or daily checklist.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -102,6 +102,11 @@ form input{flex:1;font:inherit;font-size:16px;min-height:44px;padding:0 14px;bor
 .backup textarea{width:100%;min-height:96px;font:13px/1.4 ui-monospace,Menlo,monospace;padding:10px;border-radius:12px;border:1px solid var(--rule);background:var(--bg);color:inherit;font-size:16px}
 .backup .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
 .backup .msg{font-size:14px;color:var(--soft)}
+.mac{margin-top:10px;min-height:40px;padding:0 16px;border-radius:20px;border:1px solid rgba(255,255,255,.5);background:rgba(255,255,255,.12);color:var(--bandink);font-weight:600}
+.mac:hover{background:rgba(255,255,255,.22)}
+.mac[hidden]{display:none}
+:root.app header.band{padding-top:calc(clamp(24px,4vw,48px) + 28px);app-region:drag;-webkit-app-region:drag}
+:root.app header button,:root.app header a{app-region:no-drag;-webkit-app-region:no-drag}
 .sync{font-size:13px;opacity:.8;margin:4px 0 0}
 @media(max-width:600px){
 .grid{grid-template-columns:repeat(7,minmax(0,1fr)) auto}
@@ -119,6 +124,7 @@ form input{flex:1;font:inherit;font-size:16px;min-height:44px;padding:0 14px;bor
       <h1>Habits</h1>
       <p class="date" id="date"></p>
       <p class="sync" id="sync">Loading your habits…</p>
+      <button class="mac" id="mac" type="button" hidden>Install as Mac app</button>
     </div>
     <div class="today">
       <svg class="ring" viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="30" stroke="rgba(255,255,255,.2)"/><circle id="arc" cx="36" cy="36" r="30" stroke="#7ee2a4" stroke-linecap="round" transform="rotate(-90 36 36)" stroke-dasharray="188.5" stroke-dashoffset="188.5"/></svg>
@@ -230,6 +236,7 @@ function render(){
   $('arc').setAttribute('stroke-dashoffset',String(188.5*(1-(list.length?n/list.length:0))));
   $('sample').hidden=!isSample;
   renderHist(list,t);
+  if(typeof badge==='function')try{badge()}catch(e){}
 }
 
 function renderHist(list,t){
@@ -288,6 +295,49 @@ $('bkLoad').addEventListener('click',()=>{
     $('bkMsg').textContent='Restored '+clean.length+(clean.length===1?' habit.':' habits.');
   }catch(e){$('bkMsg').textContent='That doesn\'t look like a backup. Paste the whole text.'}
 });
+
+/* Mac app: install button in the Claude desktop app; icon, window and Dock badge inside the installed app */
+let desk=null;
+function drawIcon(){
+  const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
+  const gr=g.createLinearGradient(0,0,0,256);gr.addColorStop(0,'#14603f');gr.addColorStop(1,'#0b3d28');
+  g.fillStyle=gr;g.beginPath();g.roundRect(8,8,240,240,54);g.fill();
+  g.lineWidth=11;g.strokeStyle='#ff5a3c';g.beginPath();g.arc(128,128,72,0,Math.PI*2);g.stroke();
+  g.fillStyle='#2fbf6c';g.beginPath();g.arc(128,128,57,0,Math.PI*2);g.fill();
+  g.lineWidth=17;g.lineCap='round';g.lineJoin='round';g.strokeStyle='#fff';g.beginPath();g.moveTo(99,130);g.lineTo(119,150);g.lineTo(160,106);g.stroke();
+  return c.toDataURL('image/png');
+}
+function badge(){
+  if(!desk||!desk.app)return;
+  const tk=key(today()),left=habits.filter(h=>!h.done[tk]).length;
+  desk.app.dock.setBadge(isSample||!left?'':String(left)).catch(()=>{});
+}
+function offerInstall(state){
+  const b=$('mac');
+  if(state==='opened'||state==='cancelled')return;
+  const open=state==='installed'&&desk.install.open;
+  if(open||state==='available'){b.hidden=false;b.textContent=open?'Open Mac app':'Install as Mac app';b.dataset.mode=open?'open':'request'}
+  else b.hidden=true;
+}
+$('mac').addEventListener('click',()=>{
+  if(!desk)return;const m=$('mac').dataset.mode==='open'?'open':'request';
+  desk.install[m]().then(offerInstall).catch(()=>{});
+});
+(async()=>{
+  try{
+    if(!window.claude?.use)return;
+    desk=await window.claude.use('desktop');
+    if(!desk)return;
+    if(desk.window&&desk.app){
+      document.documentElement.classList.add('app');
+      desk.app.dock.setIcon(drawIcon()).catch(()=>{});
+      desk.window.setOptions({titleBarStyle:'hiddenInset',dragHeight:36,width:1000,height:860,minWidth:380,minHeight:520,backgroundColor:'#0f4d33'}).catch(()=>{});
+      badge();
+    }else if(desk.install){
+      offerInstall(await desk.install.state());
+    }
+  }catch(e){}
+})();
 
 /* re-render at midnight so "today" stays right on a page left open */
 setInterval(()=>{if(key(today())!==$('grid').dataset.day){$('grid').dataset.day=key(today());render()}},60000);
